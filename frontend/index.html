@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>火星着陸ジェネレーター</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>🚀 火星着陸ジェネレーター</h1>
+    <p class="subtitle">あなたの写真をアップロードして、火星に降り立とう</p>
+
+    <div class="upload-area" id="upload-area">
+      <input type="file" id="file-input" accept="image/png, image/jpeg, image/webp" hidden />
+      <label for="file-input" class="upload-label" id="upload-label">
+        <span class="upload-icon">📷</span>
+        <span>クリックまたはドラッグ&amp;ドロップで写真を選択</span>
+      </label>
+    </div>
+
+    <div class="preview-grid">
+      <div class="preview-box">
+        <h2>アップロード画像</h2>
+        <div class="image-frame">
+          <img id="preview-image" alt="アップロードされた画像のプレビュー" hidden />
+          <span id="preview-placeholder" class="placeholder">画像未選択</span>
+        </div>
+      </div>
+
+      <div class="preview-box">
+        <h2>火星着陸後</h2>
+        <div class="image-frame">
+          <img id="result-image" alt="火星に合成された画像" hidden />
+          <span id="result-placeholder" class="placeholder">まだ生成されていません</span>
+          <div id="loading" class="loading" hidden>
+            <div class="spinner"></div>
+            <span>火星に転送中...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="generate-btn" disabled>火星に降り立つ</button>
+      <a id="download-link" class="download-btn" hidden download="mars-landing.png">画像をダウンロード</a>
+    </div>
+
+    <p id="error-message" class="error-message" hidden></p>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
