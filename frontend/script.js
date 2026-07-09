@@ -87,8 +87,11 @@ generateBtn.addEventListener("click", async () => {
   downloadLink.hidden = true;
   loading.hidden = false;
 
+  const selectedTheme = document.querySelector('input[name="theme"]:checked');
+
   const formData = new FormData();
   formData.append("file", selectedFile);
+  formData.append("theme", selectedTheme ? selectedTheme.value : "mars");
 
   try {
     const response = await fetch("/api/generate", {

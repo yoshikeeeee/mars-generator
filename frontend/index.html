@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>火星着陸ジェネレーター</title>
+<title>宇宙着陸ジェネレーター</title>
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="container">
-    <h1>🚀 火星着陸ジェネレーター</h1>
-    <p class="subtitle">あなたの写真をアップロードして、火星に降り立とう</p>
+    <h1>🚀 宇宙着陸ジェネレーター</h1>
+    <p class="subtitle">あなたの写真をアップロードして、宇宙のどこかに降り立とう</p>
 
     <div class="upload-area" id="upload-area">
       <input type="file" id="file-input" accept="image/png, image/jpeg, image/webp" hidden />
@@ -17,6 +17,36 @@
         <span class="upload-icon">📷</span>
         <span>クリックまたはドラッグ&amp;ドロップで写真を選択</span>
       </label>
+    </div>
+
+    <div class="theme-select">
+      <h2>背景テーマを選択</h2>
+      <div class="theme-grid" id="theme-grid">
+        <label class="theme-card">
+          <input type="radio" name="theme" value="mars" checked />
+          <span class="theme-emoji">🔴</span>
+          <span class="theme-name">火星</span>
+          <span class="theme-desc">赤い岩肌・砂嵐・オレンジの空</span>
+        </label>
+        <label class="theme-card">
+          <input type="radio" name="theme" value="moon" />
+          <span class="theme-emoji">🌑</span>
+          <span class="theme-name">月面</span>
+          <span class="theme-desc">グレーの岩石地形・漆黒の宇宙</span>
+        </label>
+        <label class="theme-card">
+          <input type="radio" name="theme" value="galaxy" />
+          <span class="theme-emoji">🌌</span>
+          <span class="theme-name">銀河</span>
+          <span class="theme-desc">満点の星空・色鮮やかな銀河</span>
+        </label>
+        <label class="theme-card">
+          <input type="radio" name="theme" value="armageddon" />
+          <span class="theme-emoji">☄️</span>
+          <span class="theme-name">終末世界</span>
+          <span class="theme-desc">隕石・爆発・荒廃した大地</span>
+        </label>
+      </div>
     </div>
 
     <div class="preview-grid">
@@ -29,21 +59,21 @@
       </div>
 
       <div class="preview-box">
-        <h2>火星着陸後</h2>
+        <h2>合成後</h2>
         <div class="image-frame">
-          <img id="result-image" alt="火星に合成された画像" hidden />
+          <img id="result-image" alt="宇宙に合成された画像" hidden />
           <span id="result-placeholder" class="placeholder">まだ生成されていません</span>
           <div id="loading" class="loading" hidden>
             <div class="spinner"></div>
-            <span>火星に転送中...</span>
+            <span>宇宙へ転送中...</span>
           </div>
         </div>
       </div>
     </div>
 
     <div class="actions">
-      <button id="generate-btn" disabled>火星に降り立つ</button>
-      <a id="download-link" class="download-btn" hidden download="mars-landing.png">画像をダウンロード</a>
+      <button id="generate-btn" disabled>宇宙へ向かう</button>
+      <a id="download-link" class="download-btn" hidden download="space-landing.png">画像をダウンロード</a>
     </div>
 
     <p id="error-message" class="error-message" hidden></p>

@@ -1,33 +1,108 @@
+import io
+import logging
 import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError
+from PIL import Image
 
 load_dotenv()
 
-BASE_DIR = Path(__file__).resolve().parent
-FRONTEND_DIR = BASE_DIR.parent / "frontend"
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("space_landing_generator")
+
+# 実行時のカレントディレクトリに依存しないよう、常にこのファイルの場所を基準にした絶対パスを使う
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+FRONTEND_DIR = Path(BASE_DIR).parent / "frontend"
+EMBLEM_PATH = os.path.join(BASE_DIR, "assets", "emblem.png")
 
 GEMINI_MODEL = "gemini-2.5-flash-image"
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 
-MARS_PROMPT = (
-    "この人物を火星表面に立っているように自然に合成してください。"
-    "宇宙服なしで、赤い岩肌、砂埃の舞うオレンジがかった空、"
-    "遠くに小さく地球が見える構図で、写実的でリアルな仕上がりにしてください。"
+# 全テーマ共通: 人物を全員そのまま保った上で背景に合成する指示
+COMMON_PROMPT = (
+    "元画像に写っている人物は全員、人数を変えずに、"
+    "それぞれの体型・服装・髪型をできる限り保ったまま、自然に背景に合成してください。"
+    "宇宙服などは着せず、写実的でリアルな仕上がりにしてください。"
 )
+
+# 合成の「浮いて見える」「切り抜き感」を軽減するためのリアリズム指示(全テーマ共通)
+REALISM_PROMPT = (
+    "人物の肌・服・輪郭には、背景の環境光の色温度を必ず反映させてください"
+    "(月面なら青白い光、終末世界なら炎や爆発による赤いリムライト、"
+    "火星なら砂塵に滲むオレンジがかった光、銀河なら幻想的な星明かりなど)。"
+    "特に終末世界テーマでは、炎や爆発の赤いリムライト(輪郭を縁取るような照り返し)が"
+    "人物の顔の輪郭・肩・髪の輪郭にはっきりと乗るように描写してください。"
+    "髪の生え際や肩のラインなど人物の輪郭がくっきりしすぎて浮いて見えないよう、"
+    "わずかな大気の靄(もや)や光の滲みを輪郭にもかけて、背景と自然に溶け込ませてください。"
+    "足元だけでなく、脛や裾のあたりにも地面の砂埃や岩の粒子が薄くかかるようにし、"
+    "地面と一体化して見えるような接地感や影を表現してください。"
+    "切り抜いてはめ込んだような硬い輪郭は避け、一枚の写真として撮影されたかのような"
+    "自然な繋がりのある、フォトリアリスティックな仕上がりにしてください。合成写真に見えないようにしてください。"
+)
+
+STYLE_PROMPT = "SF映画のワンシーンのような、迫力ある劇的な構図で仕上げてください。"
+
+THEMES = {
+    "mars": {
+        "label": "火星 (Mars)",
+        "background": (
+            "背景は火星の地表です。赤褐色の岩肌が広がる荒野と、"
+            "砂埃が風に舞うオレンジがかった空を描いてください。"
+            "近くから中景にはNASAのPerseverance探査機を思わせる火星探査ローバーを配置し、"
+            "さらに遠景には宇宙船または着陸船のシルエットをうっすらと配置してください。"
+            "地平線には小さく地球が見え、砂埃の質感や岩肌の凹凸をリアルに表現してください。"
+        ),
+    },
+    "moon": {
+        "label": "月面 (Moon)",
+        "background": (
+            "背景は月面です。クレーターだらけのグレーの岩石地形が広がり、"
+            "大気のない漆黒の宇宙が空を覆っています。"
+            "空には青く輝く地球と満天の星々、うっすらと見える銀河を描いてください。"
+        ),
+    },
+    "galaxy": {
+        "label": "銀河 (Galaxy)",
+        "background": (
+            "背景は深宇宙・銀河です。満点の星空と、ピンクや紫、青が入り混じった"
+            "色鮮やかな星雲(ネビュラ)が広がり、いくつかの惑星のシルエットが"
+            "遠くに浮かぶ幻想的な構図にしてください。"
+        ),
+    },
+    "armageddon": {
+        "label": "終末世界 (Armageddon)",
+        "background": (
+            "背景は隕石が降り注ぐ終末的な世界です。空からは燃え盛る隕石群が降り注ぎ、"
+            "遠くで爆発と衝撃波が起きています。赤黒く染まった劇的な空の下、"
+            "荒廃し瓦礫が散らばる大地が広がる構図にしてください。"
+            "炎や爆発の光が、人物の顔・肩・髪の輪郭に赤いリムライトとしてくっきりと"
+            "映り込むように描写してください。"
+        ),
+    },
+}
+DEFAULT_THEME = "mars"
+
+
+def build_prompt(theme_key: str) -> str:
+    theme = THEMES[theme_key]
+    return f"{COMMON_PROMPT}\n{REALISM_PROMPT}\n{theme['background']}\n{STYLE_PROMPT}"
+
 
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10MB
 
-app = FastAPI(title="火星着陸ジェネレーター")
+EMBLEM_WIDTH_RATIO = 0.15  # 生成画像の横幅に対するエンブレムの比率
+EMBLEM_MARGIN_PX = 20
+
+app = FastAPI(title="宇宙着陸ジェネレーター")
 
 app.add_middleware(
     CORSMiddleware,
@@ -51,12 +126,56 @@ def get_client() -> genai.Client:
     return _client
 
 
+def composite_emblem(image_bytes: bytes) -> bytes:
+    """生成画像の右下に emblem.png をアルファ合成する(AIを介さず毎回同じ位置に配置)。
+
+    合成に失敗しても生成自体は失敗させたくないため、ここでは例外を送出せず、
+    失敗時はログを出力したうえで元画像をそのまま返す。
+    """
+    if not os.path.exists(EMBLEM_PATH):
+        logger.error("エンブレム合成: 失敗 (エンブレム画像が見つかりません: %s)", EMBLEM_PATH)
+        return image_bytes
+
+    try:
+        base = Image.open(io.BytesIO(image_bytes)).convert("RGBA")
+        emblem = Image.open(EMBLEM_PATH).convert("RGBA")
+
+        emblem_width = max(1, round(base.width * EMBLEM_WIDTH_RATIO))
+        emblem_height = max(1, round(emblem.height * (emblem_width / emblem.width)))
+        emblem = emblem.resize((emblem_width, emblem_height), Image.LANCZOS)
+
+        x = max(0, base.width - emblem_width - EMBLEM_MARGIN_PX)
+        y = max(0, base.height - emblem_height - EMBLEM_MARGIN_PX)
+        # 第三引数にRGBA画像自身を渡すことで、そのアルファチャンネルを透過マスクとして使う
+        base.paste(emblem, (x, y), emblem)
+
+        output = io.BytesIO()
+        base.save(output, format="PNG")
+        logger.info(
+            "エンブレム合成: 成功 (path=%s, size=%dx%d, position=(%d,%d))",
+            EMBLEM_PATH, emblem_width, emblem_height, x, y,
+        )
+        return output.getvalue()
+    except Exception:
+        logger.error("エンブレム合成: 失敗 (合成処理中に例外が発生しました)", exc_info=True)
+        return image_bytes
+
+
 @app.post("/api/generate")
-async def generate_mars_landing(file: UploadFile = File(...)) -> Response:
+async def generate_space_landing(
+    file: UploadFile = File(...),
+    theme: str = Form(DEFAULT_THEME),
+) -> Response:
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
             status_code=400,
             detail="対応していない画像形式です。JPEG・PNG・WebP のいずれかをアップロードしてください。",
+        )
+
+    if theme not in THEMES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"不明な背景テーマです。次のいずれかを指定してください: {', '.join(THEMES)}",
         )
 
     image_bytes = await file.read()
@@ -71,7 +190,7 @@ async def generate_mars_landing(file: UploadFile = File(...)) -> Response:
         response = client.models.generate_content(
             model=GEMINI_MODEL,
             contents=[
-                MARS_PROMPT,
+                build_prompt(theme),
                 types.Part.from_bytes(data=image_bytes, mime_type=file.content_type),
             ],
         )
@@ -96,7 +215,8 @@ async def generate_mars_landing(file: UploadFile = File(...)) -> Response:
     for part in candidates[0].content.parts:
         inline_data = getattr(part, "inline_data", None)
         if inline_data is not None and inline_data.data:
-            return Response(content=inline_data.data, media_type=inline_data.mime_type or "image/png")
+            final_image = composite_emblem(inline_data.data)
+            return Response(content=final_image, media_type="image/png")
 
     text_parts = [part.text for part in candidates[0].content.parts if getattr(part, "text", None)]
     detail = "Gemini から画像が生成されませんでした。"
