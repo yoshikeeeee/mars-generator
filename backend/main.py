@@ -50,6 +50,15 @@ REALISM_PROMPT = (
 
 STYLE_PROMPT = "SF映画のワンシーンのような、迫力ある劇的な構図で仕上げてください。"
 
+# 火星テーマ: 砂嵐演出が顔にまで乗ってしまう問題への強い念押し指示。
+# プロンプトの冒頭・背景描写中・末尾の3箇所に配置し、指示が埋もれないようにする。
+FACE_CLARITY_PROMPT = (
+    "人物の顔・肌・目・髪には、いかなる砂埃、ノイズ、粒子効果、テクスチャも一切加えないこと。"
+    "顔の肌は滑らかでクリアなポートレート写真のような鮮明さを保つこと。"
+    "砂埃・霧・アトモスフィアの効果は、人物の首から下の服や、人物より奥の背景・地面にのみ適用すること。"
+    "顔だけは常にくっきりとシャープでノイズのない状態を維持すること。"
+)
+
 THEMES = {
     "mars": {
         "label": "火星 (Mars)",
@@ -59,7 +68,9 @@ THEMES = {
             "近くから中景にはNASAのPerseverance探査機を思わせる火星探査ローバーを配置し、"
             "さらに遠景には宇宙船または着陸船のシルエットをうっすらと配置してください。"
             "地平線には小さく地球が見え、砂埃の質感や岩肌の凹凸をリアルに表現してください。"
+            f"{FACE_CLARITY_PROMPT}"
         ),
+        "face_clarity": FACE_CLARITY_PROMPT,
     },
     "moon": {
         "label": "月面 (Moon)",
@@ -93,7 +104,15 @@ DEFAULT_THEME = "mars"
 
 def build_prompt(theme_key: str) -> str:
     theme = THEMES[theme_key]
-    return f"{COMMON_PROMPT}\n{REALISM_PROMPT}\n{theme['background']}\n{STYLE_PROMPT}"
+    parts = [COMMON_PROMPT, REALISM_PROMPT, theme["background"], STYLE_PROMPT]
+
+    face_clarity = theme.get("face_clarity")
+    if face_clarity:
+        # 顔の鮮明さに関する指示を冒頭と末尾にも重ねて配置し、途中の説明に埋もれて
+        # 無視されないよう繰り返し念押しする。
+        parts = [f"最重要指示: {face_clarity}", *parts, f"再確認: {face_clarity}"]
+
+    return "\n".join(parts)
 
 
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
